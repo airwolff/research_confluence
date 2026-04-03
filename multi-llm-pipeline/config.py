@@ -23,3 +23,8 @@ SUPPORTED_MODELS = {
 
 DEFAULT_MAX_TOKENS = 4096
 DEFAULT_TEMPERATURE = 0.7
+
+# Synthesis Engine (Module 3)
+SYNTHESIS_MODEL = "claude-sonnet-4-6"
+MAX_INPUT_TOKENS_PER_SOURCE = 30_000   # character approx: multiply by 4
+SYNTHESIS_OUTPUT_DIR = OUTPUTS_DIR / "synthesis"
