@@ -4,6 +4,7 @@ from datetime import datetime
 _FIXED_DT = datetime(2026, 4, 3, 12, 0, 0)
 
 
+# Shared test factory — used by all test classes in this file
 def make_output(
     provider: str = "openai",
     content: str = "Quantum computing uses qubits for computation.",
@@ -18,13 +19,6 @@ def make_output(
         stream=stream,
         retrieved_at=retrieved_at,
     )
-
-
-def test_research_output_fields():
-    output = make_output()
-    assert output.provider == "openai"
-    assert output.stream == "quantum-computing"
-    assert isinstance(output.retrieved_at, datetime)
 
 
 import pytest
@@ -124,6 +118,32 @@ class TestRunValidation:
             make_output("perplexity", content="\n"),
         ]
         with pytest.raises(ValueError, match="empty"):
+            engine.run(outputs)
+
+    def test_wrong_number_of_outputs_raises_value_error(self):
+        engine = self._engine()
+        outputs = [make_output("openai"), make_output("gemini")]
+        with pytest.raises(ValueError, match="3"):
+            engine.run(outputs)
+
+    def test_mismatched_queries_raise_value_error(self):
+        engine = self._engine()
+        outputs = [
+            make_output("openai", query="Query A"),
+            make_output("gemini", query="Query B"),
+            make_output("perplexity", query="Query A"),
+        ]
+        with pytest.raises(ValueError, match="query"):
+            engine.run(outputs)
+
+    def test_mismatched_streams_raise_value_error(self):
+        engine = self._engine()
+        outputs = [
+            make_output("openai", stream="stream-a"),
+            make_output("gemini", stream="stream-b"),
+            make_output("perplexity", stream="stream-a"),
+        ]
+        with pytest.raises(ValueError, match="stream"):
             engine.run(outputs)
 
 

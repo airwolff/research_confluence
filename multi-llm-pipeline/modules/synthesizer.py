@@ -53,7 +53,7 @@ class SynthesisEngine:
 
     def __init__(self) -> None:
         self._client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY)
-        self._system_prompt = (PROMPTS_DIR / "synthesis.txt").read_text()
+        self._system_prompt = (PROMPTS_DIR / "synthesis.txt").read_text(encoding="utf-8")
 
     def _truncate(self, content: str) -> tuple[str, bool]:
         """Return (content, was_truncated). Truncates to _MAX_CHARS_PER_SOURCE."""
@@ -87,6 +87,23 @@ class SynthesisEngine:
         if not any(r.content.strip() for r in research_outputs):
             raise ValueError("All research outputs are empty — nothing to synthesize.")
 
+        if len(research_outputs) != 3:
+            raise ValueError(
+                f"Expected exactly 3 research outputs, got {len(research_outputs)}."
+            )
+
+        queries = {r.query for r in research_outputs}
+        if len(queries) > 1:
+            raise ValueError(
+                f"All research outputs must share the same query. Got: {queries}"
+            )
+
+        streams = {r.stream for r in research_outputs}
+        if len(streams) > 1:
+            raise ValueError(
+                f"All research outputs must share the same stream. Got: {streams}"
+            )
+
         user_message, truncated = self._build_user_message(research_outputs)
         query = research_outputs[0].query
         stream = research_outputs[0].stream
@@ -106,7 +123,7 @@ class SynthesisEngine:
 
         SYNTHESIS_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
         output_path = SYNTHESIS_OUTPUT_DIR / f"{stream}.md"
-        output_path.write_text(document)
+        output_path.write_text(document, encoding="utf-8")
 
         return SynthesisResult(
             stream=stream,
