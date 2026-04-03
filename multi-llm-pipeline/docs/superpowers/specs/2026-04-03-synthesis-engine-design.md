@@ -68,7 +68,10 @@ stream, date, models used, query
 2-3 sentence synthesis — Claude's verdict
 
 ## Key Findings
-Bulleted, source-attributed findings
+Bulleted, source-attributed findings with confidence labels:
+- [✓] = all 3 sources agree (high confidence)
+- [~] = 2 of 3 sources agree (medium confidence)
+- [?] = only 1 source claims it (low confidence — flagged for review by Module 4)
 
 ## Consensus
 Where all 3 sources agree
@@ -115,6 +118,8 @@ Rules:
 - Do not invent facts not present in the source reports
 - Keep Summary to 2-3 sentences
 - Priority Actions only if the research supports concrete next steps
+- Tag every Key Finding with a confidence label:
+  [✓] all 3 sources agree | [~] 2 of 3 agree | [?] only 1 source — single-source claims are likely hallucinations
 ```
 
 ### User message format
