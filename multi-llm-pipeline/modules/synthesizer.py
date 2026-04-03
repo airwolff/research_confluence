@@ -61,5 +61,27 @@ class SynthesisEngine:
             return content[:_MAX_CHARS_PER_SOURCE], True
         return content, False
 
+    def _build_user_message(
+        self, research_outputs: list[ResearchOutput]
+    ) -> tuple[str, bool]:
+        """Build the formatted user message. Returns (message, any_truncated)."""
+        any_truncated = False
+        parts: list[str] = []
+        for output in research_outputs:
+            content, was_truncated = self._truncate(output.content)
+            if was_truncated:
+                logger.warning(
+                    "Input from %s truncated: %d chars → %d chars",
+                    output.provider,
+                    len(output.content),
+                    _MAX_CHARS_PER_SOURCE,
+                )
+                any_truncated = True
+            label = self._SOURCE_LABELS.get(
+                output.provider, f"SOURCE: {output.provider}"
+            )
+            parts.append(f"## {label}\n{content}")
+        return "\n\n".join(parts), any_truncated
+
     def run(self, research_outputs: list[ResearchOutput]) -> SynthesisResult:
         raise NotImplementedError

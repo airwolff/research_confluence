@@ -59,3 +59,54 @@ class TestTruncation:
         result, was_truncated = engine._truncate(content)
         assert was_truncated is False
         assert len(result) == _MAX_CHARS
+
+
+class TestBuildUserMessage:
+    def _engine(self):
+        return SynthesisEngine.__new__(SynthesisEngine)
+
+    def test_message_contains_all_three_provider_labels(self):
+        engine = self._engine()
+        outputs = [
+            make_output("openai"),
+            make_output("gemini"),
+            make_output("perplexity"),
+        ]
+        message, truncated = engine._build_user_message(outputs)
+        assert "SOURCE 1: OpenAI o3-deep-research" in message
+        assert "SOURCE 2: Gemini Deep Research" in message
+        assert "SOURCE 3: Perplexity Sonar Deep Research" in message
+        assert truncated is False
+
+    def test_message_contains_content_from_each_provider(self):
+        engine = self._engine()
+        outputs = [
+            make_output("openai", content="OpenAI content here."),
+            make_output("gemini", content="Gemini content here."),
+            make_output("perplexity", content="Perplexity content here."),
+        ]
+        message, _ = engine._build_user_message(outputs)
+        assert "OpenAI content here." in message
+        assert "Gemini content here." in message
+        assert "Perplexity content here." in message
+
+    def test_message_flags_truncation_when_any_source_is_long(self):
+        engine = self._engine()
+        long_content = "x" * (_MAX_CHARS + 1)
+        outputs = [
+            make_output("openai", content=long_content),
+            make_output("gemini"),
+            make_output("perplexity"),
+        ]
+        _, truncated = engine._build_user_message(outputs)
+        assert truncated is True
+
+    def test_message_not_truncated_when_all_within_limit(self):
+        engine = self._engine()
+        outputs = [
+            make_output("openai", content="Short content."),
+            make_output("gemini", content="Short content."),
+            make_output("perplexity", content="Short content."),
+        ]
+        _, truncated = engine._build_user_message(outputs)
+        assert truncated is False
