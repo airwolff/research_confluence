@@ -1,0 +1,65 @@
+"""
+Module 3 — Synthesis Engine
+
+Receives three ResearchOutput objects (OpenAI, Gemini, Perplexity) and uses
+Claude to synthesize them into a single structured .md document.
+"""
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from pathlib import Path
+
+import anthropic
+
+from config import (
+    ANTHROPIC_API_KEY,
+    PROMPTS_DIR,
+    SYNTHESIS_MODEL,
+    MAX_INPUT_TOKENS_PER_SOURCE,
+    SYNTHESIS_OUTPUT_DIR,
+)
+from modules.runner import ResearchOutput
+
+logger = logging.getLogger(__name__)
+
+# 1 token ≈ 4 characters — avoids a token-counting API call
+_CHARS_PER_TOKEN = 4
+_MAX_CHARS_PER_SOURCE = MAX_INPUT_TOKENS_PER_SOURCE * _CHARS_PER_TOKEN
+
+
+class SynthesisError(Exception):
+    """Raised when the Claude API call fails."""
+
+
+@dataclass
+class SynthesisResult:
+    stream: str
+    query: str
+    document: str        # full .md with 8-section schema
+    output_path: Path    # outputs/synthesis/{stream}.md
+    model_used: str
+    tokens_used: int
+    truncated: bool      # True if any input was trimmed
+
+
+class SynthesisEngine:
+
+    _SOURCE_LABELS: dict[str, str] = {
+        "openai": "SOURCE 1: OpenAI o3-deep-research",
+        "gemini": "SOURCE 2: Gemini Deep Research",
+        "perplexity": "SOURCE 3: Perplexity Sonar Deep Research",
+    }
+
+    def __init__(self) -> None:
+        self._client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY)
+        self._system_prompt = (PROMPTS_DIR / "synthesis.txt").read_text()
+
+    def _truncate(self, content: str) -> tuple[str, bool]:
+        """Return (content, was_truncated). Truncates to _MAX_CHARS_PER_SOURCE."""
+        if len(content) > _MAX_CHARS_PER_SOURCE:
+            return content[:_MAX_CHARS_PER_SOURCE], True
+        return content, False
+
+    def run(self, research_outputs: list[ResearchOutput]) -> SynthesisResult:
+        raise NotImplementedError
