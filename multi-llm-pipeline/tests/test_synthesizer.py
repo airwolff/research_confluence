@@ -125,3 +125,59 @@ class TestRunValidation:
         ]
         with pytest.raises(ValueError, match="empty"):
             engine.run(outputs)
+
+
+from modules.synthesizer import SynthesisResult
+
+
+@pytest.mark.integration
+class TestSynthesisEngineIntegration:
+    def test_run_returns_valid_result_and_writes_file(self, tmp_path, monkeypatch):
+        """Real Claude API call. Requires ANTHROPIC_API_KEY in .env."""
+        import config
+        monkeypatch.setattr(config, "SYNTHESIS_OUTPUT_DIR", tmp_path)
+
+        outputs = [
+            make_output(
+                "openai",
+                content="Quantum computing uses qubits. Superposition allows qubits to be 0 and 1 simultaneously. Key applications include cryptography and drug discovery.",
+            ),
+            make_output(
+                "gemini",
+                content="Quantum computers leverage superposition and entanglement. They outperform classical computers on optimization problems. Cryptography and material simulation are major use cases.",
+            ),
+            make_output(
+                "perplexity",
+                content="Quantum computing is based on quantum mechanics principles. Qubits enable parallel computation. Promising applications are in cryptography, logistics, and pharmaceutical research.",
+            ),
+        ]
+
+        engine = SynthesisEngine()
+        result = engine.run(outputs)
+
+        assert isinstance(result, SynthesisResult)
+        assert result.stream == "quantum-computing"
+        assert result.query == "What is quantum computing?"
+        assert result.model_used == "claude-sonnet-4-6"
+        assert result.tokens_used > 0
+        assert result.truncated is False
+
+        assert result.output_path.exists()
+        on_disk = result.output_path.read_text()
+        assert on_disk == result.document
+
+        required_sections = [
+            "## Meta",
+            "## Summary",
+            "## Key Findings",
+            "## Consensus",
+            "## Divergence",
+            "## Evidence",
+            "## Open Gaps",
+        ]
+        for section in required_sections:
+            assert section in result.document, f"Missing section: {section}"
+
+        assert any(
+            label in result.document for label in ["[✓]", "[~]", "[?]"]
+        ), "No confidence labels found in synthesis output"
