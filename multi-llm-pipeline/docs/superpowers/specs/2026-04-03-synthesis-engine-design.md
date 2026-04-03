@@ -27,6 +27,8 @@ class ResearchOutput:
 
 Three `ResearchOutput` objects arrive — one per provider — either passed in memory from Module 1 or reconstructed by reading `outputs/raw/{stream}/` files from disk. Supporting both modes allows the synthesis step to be run independently.
 
+`ResearchOutput` is defined in `modules/runner.py` (Module 1) and imported by the synthesizer.
+
 ### Output
 
 ```python
