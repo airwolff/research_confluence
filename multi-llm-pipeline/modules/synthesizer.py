@@ -84,4 +84,36 @@ class SynthesisEngine:
         return "\n\n".join(parts), any_truncated
 
     def run(self, research_outputs: list[ResearchOutput]) -> SynthesisResult:
-        raise NotImplementedError
+        if not any(r.content.strip() for r in research_outputs):
+            raise ValueError("All research outputs are empty — nothing to synthesize.")
+
+        user_message, truncated = self._build_user_message(research_outputs)
+        query = research_outputs[0].query
+        stream = research_outputs[0].stream
+
+        try:
+            response = self._client.messages.create(
+                model=SYNTHESIS_MODEL,
+                max_tokens=8192,
+                system=self._system_prompt,
+                messages=[{"role": "user", "content": user_message}],
+            )
+        except anthropic.APIError as exc:
+            raise SynthesisError(f"Claude API call failed: {exc}") from exc
+
+        document = response.content[0].text
+        tokens_used = response.usage.input_tokens + response.usage.output_tokens
+
+        SYNTHESIS_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+        output_path = SYNTHESIS_OUTPUT_DIR / f"{stream}.md"
+        output_path.write_text(document)
+
+        return SynthesisResult(
+            stream=stream,
+            query=query,
+            document=document,
+            output_path=output_path,
+            model_used=SYNTHESIS_MODEL,
+            tokens_used=tokens_used,
+            truncated=truncated,
+        )

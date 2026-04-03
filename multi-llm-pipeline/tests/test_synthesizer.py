@@ -110,3 +110,18 @@ class TestBuildUserMessage:
         ]
         _, truncated = engine._build_user_message(outputs)
         assert truncated is False
+
+
+class TestRunValidation:
+    def _engine(self):
+        return SynthesisEngine.__new__(SynthesisEngine)
+
+    def test_all_empty_inputs_raise_value_error(self):
+        engine = self._engine()
+        outputs = [
+            make_output("openai", content=""),
+            make_output("gemini", content="   "),
+            make_output("perplexity", content="\n"),
+        ]
+        with pytest.raises(ValueError, match="empty"):
+            engine.run(outputs)
