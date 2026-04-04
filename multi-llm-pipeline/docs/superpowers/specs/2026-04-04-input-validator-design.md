@@ -58,7 +58,7 @@ This frontmatter schema is the contract between Module 1 and Module 2.
 
 ### Phase 1 — Heuristics (no API)
 
-Run for each provider in sequence. Hard stop on first failure.
+Run heuristics on **all 3 providers first**, collect all failures, then raise a single `ValidationError` listing every broken provider. This gives complete feedback in one go rather than failing on the first bad provider and hiding the others.
 
 | Check | Pass condition | Failure message |
 |---|---|---|
@@ -106,19 +106,24 @@ Parse the response line by line. Any `NO` verdict → raise `ValidationError` wi
 ## Data Structures
 
 ```python
+@dataclass
+class ProviderFailure:
+    provider: str   # "openai" | "gemini" | "perplexity"
+    phase: str      # "heuristics" | "relevance"
+    reason: str
+
+
 class ValidationError(Exception):
-    """Raised when any research output fails validation.
+    """Raised when one or more research outputs fail validation.
     
     Attributes:
-        provider: which provider failed ("openai" | "gemini" | "perplexity")
-        phase: "heuristics" | "relevance"
-        reason: human-readable explanation
+        failures: list of ProviderFailure — all providers that failed,
+                  collected in a single pass so the user gets complete feedback
     """
-    def __init__(self, provider: str, phase: str, reason: str) -> None:
-        self.provider = provider
-        self.phase = phase
-        self.reason = reason
-        super().__init__(f"[{phase}] {provider}: {reason}")
+    def __init__(self, failures: list[ProviderFailure]) -> None:
+        self.failures = failures
+        lines = [f"[{f.phase}] {f.provider}: {f.reason}" for f in failures]
+        super().__init__("Validation failed:\n" + "\n".join(lines))
 ```
 
 On success, `validate()` returns `list[ResearchOutput]` — the same dataclass defined in `modules/runner.py` and consumed by `modules/synthesizer.py`.
