@@ -151,3 +151,49 @@ class OutputValidator:
             )
             for provider in PROVIDERS
         ]
+
+    def _check_relevance(
+        self, query: str, parsed: dict[str, tuple[dict, str]]
+    ) -> list[ProviderFailure]:
+        """Single Claude API call to verify all 3 outputs are relevant to the query."""
+        excerpts = {
+            p: body[:RELEVANCE_CHECK_EXCERPT_LENGTH]
+            for p, (_, body) in parsed.items()
+        }
+        prompt = (
+            f'Given the query: "{query}"\n\n'
+            "For each source below, answer YES or NO: is this response substantively about the query?\n"
+            "If NO, give a one-sentence reason.\n\n"
+            "Respond in exactly this format:\n"
+            "openai: YES\n"
+            "gemini: NO — <one sentence reason>\n"
+            "perplexity: YES\n\n"
+            f"SOURCE openai: {excerpts['openai']}\n\n"
+            f"SOURCE gemini: {excerpts['gemini']}\n\n"
+            f"SOURCE perplexity: {excerpts['perplexity']}"
+        )
+        response = self._client.messages.create(
+            model=SYNTHESIS_MODEL,
+            max_tokens=256,
+            messages=[{"role": "user", "content": prompt}],
+        )
+        return self._parse_relevance_response(response.content[0].text)
+
+    def _parse_relevance_response(self, text: str) -> list[ProviderFailure]:
+        """Parse Claude's relevance verdict. Returns failures (empty if all pass)."""
+        failures = []
+        for line in text.strip().splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            for provider in PROVIDERS:
+                if line.lower().startswith(provider + ":"):
+                    verdict_part = line[len(provider) + 1:].strip()
+                    first_word = verdict_part.split()[0].upper().rstrip(".,)(")
+                    if first_word == "NO":
+                        parts = verdict_part.split("—", 1)
+                        reason = parts[1].strip() if len(parts) > 1 else "Not relevant to query"
+                        failures.append(
+                            ProviderFailure(provider, "relevance", reason)
+                        )
+        return failures

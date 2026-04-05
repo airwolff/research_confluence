@@ -205,3 +205,41 @@ class TestValidateOrchestration:
             engine.validate("quantum-computing")
         assert exc_info.value.failures[0].provider == "gemini"
         assert exc_info.value.failures[0].phase == "relevance"
+
+
+class TestRelevanceResponseParser:
+    def _engine(self):
+        return OutputValidator.__new__(OutputValidator)
+
+    def test_all_yes_returns_empty_list(self):
+        engine = self._engine()
+        text = "openai: YES\ngemini: YES\nperplexity: YES"
+        result = engine._parse_relevance_response(text)
+        assert result == []
+
+    def test_one_no_returns_one_failure(self):
+        engine = self._engine()
+        text = "openai: YES\ngemini: NO — Response discusses classical computing, not quantum\nperplexity: YES"
+        result = engine._parse_relevance_response(text)
+        assert len(result) == 1
+        assert result[0].provider == "gemini"
+        assert result[0].phase == "relevance"
+        assert "classical computing" in result[0].reason
+
+    def test_all_no_returns_three_failures(self):
+        engine = self._engine()
+        text = (
+            "openai: NO — Off topic\n"
+            "gemini: NO — Irrelevant\n"
+            "perplexity: NO — Wrong subject"
+        )
+        result = engine._parse_relevance_response(text)
+        assert len(result) == 3
+        providers = {f.provider for f in result}
+        assert providers == {"openai", "gemini", "perplexity"}
+
+    def test_yes_with_caveats_still_passes(self):
+        engine = self._engine()
+        text = "openai: YES (with some caveats)\ngemini: YES\nperplexity: YES"
+        result = engine._parse_relevance_response(text)
+        assert result == []
