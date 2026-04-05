@@ -28,3 +28,8 @@ DEFAULT_TEMPERATURE = 0.7
 SYNTHESIS_MODEL = "claude-sonnet-4-6"
 MAX_INPUT_TOKENS_PER_SOURCE = 30_000   # character approx: multiply by 4
 SYNTHESIS_OUTPUT_DIR = OUTPUTS_DIR / "synthesis"
+
+# Research Output Validator (Module 2)
+MIN_RESEARCH_CONTENT_LENGTH = 500       # minimum body chars per provider
+RELEVANCE_CHECK_EXCERPT_LENGTH = 1_000  # chars sent to Claude per provider
+RAW_OUTPUT_DIR = OUTPUTS_DIR / "raw"
