@@ -243,3 +243,68 @@ class TestRelevanceResponseParser:
         text = "openai: YES (with some caveats)\ngemini: YES\nperplexity: YES"
         result = engine._parse_relevance_response(text)
         assert result == []
+
+
+@pytest.mark.integration
+class TestOutputValidatorIntegration:
+    def test_valid_on_topic_files_return_three_research_outputs(self, tmp_path, monkeypatch):
+        """Real Claude API call. Requires ANTHROPIC_API_KEY in .env."""
+        import config
+        monkeypatch.setattr(config, "RAW_OUTPUT_DIR", tmp_path)
+
+        stream_dir = tmp_path / "quantum-computing"
+        stream_dir.mkdir()
+
+        on_topic_body = (
+            "Quantum computing is a type of computation that harnesses quantum mechanical "
+            "phenomena such as superposition and entanglement to perform operations on data. "
+            "Unlike classical bits which are either 0 or 1, qubits can exist in superposition. "
+            "Key applications include cryptography, drug discovery, and optimization problems. "
+            "Major players include IBM, Google, and various startups. "
+            "Current quantum computers are in the NISQ (Noisy Intermediate-Scale Quantum) era. "
+        ) * 3
+
+        for provider in ("openai", "gemini", "perplexity"):
+            meta = {**_VALID_META, "provider": provider}
+            _write_md(stream_dir / f"{provider}.md", meta, on_topic_body)
+
+        validator = OutputValidator()
+        results = validator.validate("quantum-computing")
+
+        assert len(results) == 3
+        providers = {r.provider for r in results}
+        assert providers == {"openai", "gemini", "perplexity"}
+        for result in results:
+            assert result.query == "What is quantum computing?"
+            assert result.stream == "quantum-computing"
+            assert len(result.content) > 0
+
+    def test_off_topic_file_raises_validation_error(self, tmp_path, monkeypatch):
+        """Real Claude API call — verifies relevance check catches bad content."""
+        import config
+        monkeypatch.setattr(config, "RAW_OUTPUT_DIR", tmp_path)
+
+        stream_dir = tmp_path / "quantum-computing"
+        stream_dir.mkdir()
+
+        on_topic_body = (
+            "Quantum computing uses qubits and superposition. Entanglement enables "
+            "faster computation for certain problem classes. Applications in cryptography. "
+        ) * 10
+
+        off_topic_body = (
+            "The best pasta recipes include carbonara, amatriciana, and cacio e pepe. "
+            "Italian cuisine relies heavily on fresh ingredients and simple techniques. "
+            "Olive oil, garlic, and tomatoes are staple ingredients in Italian cooking. "
+        ) * 10
+
+        _write_md(stream_dir / "openai.md", {**_VALID_META, "provider": "openai"}, on_topic_body)
+        _write_md(stream_dir / "gemini.md", {**_VALID_META, "provider": "gemini"}, off_topic_body)
+        _write_md(stream_dir / "perplexity.md", {**_VALID_META, "provider": "perplexity"}, on_topic_body)
+
+        validator = OutputValidator()
+        with pytest.raises(ValidationError) as exc_info:
+            validator.validate("quantum-computing")
+
+        failing_providers = {f.provider for f in exc_info.value.failures}
+        assert "gemini" in failing_providers
