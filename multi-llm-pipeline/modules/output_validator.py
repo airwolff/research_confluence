@@ -15,6 +15,7 @@ from pathlib import Path
 import anthropic
 import frontmatter
 
+import config
 from config import (
     ANTHROPIC_API_KEY,
     MIN_RESEARCH_CONTENT_LENGTH,
@@ -114,4 +115,39 @@ class OutputValidator:
         return meta, body
 
     def validate(self, stream: str) -> list[ResearchOutput]:
-        raise NotImplementedError
+        """
+        Validate all 3 provider outputs for a given stream.
+        Returns list[ResearchOutput] on success.
+        Raises ValidationError with all failures if any phase fails.
+        """
+        failures: list[ProviderFailure] = []
+        parsed: dict[str, tuple[dict, str]] = {}
+
+        for provider in PROVIDERS:
+            path = config.RAW_OUTPUT_DIR / stream / f"{provider}.md"
+            result = self._check_heuristics(provider, path)
+            if isinstance(result, ProviderFailure):
+                failures.append(result)
+            else:
+                parsed[provider] = result
+
+        if failures:
+            raise ValidationError(failures)
+
+        query = parsed["openai"][0]["query"]
+        relevance_failures = self._check_relevance(query, parsed)
+        if relevance_failures:
+            raise ValidationError(relevance_failures)
+
+        return [
+            ResearchOutput(
+                provider=provider,
+                content=parsed[provider][1],
+                query=parsed[provider][0]["query"],
+                stream=parsed[provider][0]["stream"],
+                retrieved_at=datetime.fromisoformat(
+                    str(parsed[provider][0]["retrieved_at"])
+                ),
+            )
+            for provider in PROVIDERS
+        ]

@@ -140,3 +140,68 @@ class TestSchemaAndContentValidation:
         result = engine._check_heuristics("openai", path)
         assert isinstance(result, ProviderFailure)
         assert "refusal" in result.reason
+
+
+from unittest.mock import MagicMock
+
+
+def _write_valid_provider(directory: Path, provider: str) -> None:
+    meta = {**_VALID_META, "provider": provider}
+    _write_md(directory / f"{provider}.md", meta, _VALID_BODY)
+
+
+class TestValidateOrchestration:
+    def test_all_missing_files_raises_with_all_three_failures(self, tmp_path, monkeypatch):
+        import config
+        monkeypatch.setattr(config, "RAW_OUTPUT_DIR", tmp_path)
+        engine = OutputValidator.__new__(OutputValidator)
+        stream_dir = tmp_path / "quantum-computing"
+        stream_dir.mkdir()
+        with pytest.raises(ValidationError) as exc_info:
+            engine.validate("quantum-computing")
+        failures = exc_info.value.failures
+        providers = {f.provider for f in failures}
+        assert providers == {"openai", "gemini", "perplexity"}
+
+    def test_one_invalid_file_raises_with_that_provider(self, tmp_path, monkeypatch):
+        import config
+        monkeypatch.setattr(config, "RAW_OUTPUT_DIR", tmp_path)
+        stream_dir = tmp_path / "quantum-computing"
+        stream_dir.mkdir()
+        _write_valid_provider(stream_dir, "openai")
+        _write_valid_provider(stream_dir, "perplexity")
+        # gemini file missing
+        engine = OutputValidator.__new__(OutputValidator)
+        with pytest.raises(ValidationError) as exc_info:
+            engine.validate("quantum-computing")
+        assert len(exc_info.value.failures) == 1
+        assert exc_info.value.failures[0].provider == "gemini"
+
+    def test_all_valid_calls_phase2(self, tmp_path, monkeypatch):
+        import config
+        monkeypatch.setattr(config, "RAW_OUTPUT_DIR", tmp_path)
+        stream_dir = tmp_path / "quantum-computing"
+        stream_dir.mkdir()
+        for provider in ("openai", "gemini", "perplexity"):
+            _write_valid_provider(stream_dir, provider)
+        engine = OutputValidator.__new__(OutputValidator)
+        engine._check_relevance = MagicMock(return_value=[])
+        results = engine.validate("quantum-computing")
+        assert len(results) == 3
+        assert engine._check_relevance.called
+
+    def test_phase2_failure_raises_validation_error(self, tmp_path, monkeypatch):
+        import config
+        monkeypatch.setattr(config, "RAW_OUTPUT_DIR", tmp_path)
+        stream_dir = tmp_path / "quantum-computing"
+        stream_dir.mkdir()
+        for provider in ("openai", "gemini", "perplexity"):
+            _write_valid_provider(stream_dir, provider)
+        engine = OutputValidator.__new__(OutputValidator)
+        engine._check_relevance = MagicMock(return_value=[
+            ProviderFailure("gemini", "relevance", "Off topic")
+        ])
+        with pytest.raises(ValidationError) as exc_info:
+            engine.validate("quantum-computing")
+        assert exc_info.value.failures[0].provider == "gemini"
+        assert exc_info.value.failures[0].phase == "relevance"
