@@ -1,4 +1,5 @@
 import pytest
+import frontmatter as fm
 from pathlib import Path
 from modules.output_validator import ProviderFailure, ValidationError, OutputValidator
 
@@ -30,7 +31,6 @@ def test_validation_error_stores_failures():
 
 def _write_md(path: Path, meta: dict, body: str) -> None:
     """Write a markdown file with YAML frontmatter to path."""
-    import frontmatter as fm
     post = fm.Post(body, **meta)
     path.write_text(fm.dumps(post), encoding="utf-8")
 
@@ -243,6 +243,14 @@ class TestRelevanceResponseParser:
         text = "openai: YES (with some caveats)\ngemini: YES\nperplexity: YES"
         result = engine._parse_relevance_response(text)
         assert result == []
+
+    def test_missing_provider_in_response_is_treated_as_pass(self):
+        # If Claude omits a provider line, current behavior treats it as passing.
+        # This test documents that behavior explicitly so any future change is visible.
+        engine = self._engine()
+        text = "openai: YES\nperplexity: YES"  # gemini missing
+        result = engine._parse_relevance_response(text)
+        assert result == []  # gemini absence treated as pass — known limitation
 
 
 @pytest.mark.integration
