@@ -61,5 +61,57 @@ class OutputValidator:
     def __init__(self) -> None:
         self._client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY)
 
+    def _check_heuristics(
+        self, provider: str, path: Path
+    ) -> tuple[dict, str] | ProviderFailure:
+        """Returns (metadata, body) on success, ProviderFailure on failure."""
+        # File exists
+        if not path.exists():
+            return ProviderFailure(
+                provider, "heuristics", f"No output file found for {provider}"
+            )
+        # Frontmatter parseable
+        try:
+            post = frontmatter.load(str(path))
+        except Exception as exc:
+            return ProviderFailure(
+                provider, "heuristics",
+                f"Malformed frontmatter in {provider} output: {exc}"
+            )
+        meta = dict(post.metadata)
+        body = post.content
+
+        # Schema complete
+        for field in REQUIRED_FIELDS:
+            if field not in meta or not str(meta[field]).strip():
+                return ProviderFailure(
+                    provider, "heuristics",
+                    f"Missing field '{field}' in {provider} frontmatter"
+                )
+        # token_count valid
+        try:
+            if int(meta["token_count"]) <= 0:
+                raise ValueError
+        except (ValueError, TypeError):
+            return ProviderFailure(
+                provider, "heuristics",
+                f"Invalid token_count in {provider} frontmatter"
+            )
+        # Content length
+        if len(body) < MIN_RESEARCH_CONTENT_LENGTH:
+            return ProviderFailure(
+                provider, "heuristics",
+                f"Response from {provider} too short ({len(body)} chars) — likely incomplete"
+            )
+        # Refusal detection
+        excerpt = body[:300].lower()
+        for pattern in REFUSAL_PATTERNS:
+            if pattern in excerpt:
+                return ProviderFailure(
+                    provider, "heuristics",
+                    f"Response from {provider} appears to be a refusal or error"
+                )
+        return meta, body
+
     def validate(self, stream: str) -> list[ResearchOutput]:
         raise NotImplementedError
