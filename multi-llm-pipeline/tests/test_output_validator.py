@@ -77,3 +77,66 @@ class TestFrontmatterParsing:
         meta, body = result
         assert meta["provider"] == "openai"
         assert body == _VALID_BODY
+
+
+class TestSchemaAndContentValidation:
+    def test_missing_required_field_returns_failure(self, tmp_path):
+        engine = _engine()
+        meta = {**_VALID_META}
+        del meta["model"]
+        path = tmp_path / "openai.md"
+        _write_md(path, meta, _VALID_BODY)
+        result = engine._check_heuristics("openai", path)
+        assert isinstance(result, ProviderFailure)
+        assert "'model'" in result.reason
+
+    def test_zero_token_count_returns_failure(self, tmp_path):
+        engine = _engine()
+        meta = {**_VALID_META, "token_count": 0}
+        path = tmp_path / "openai.md"
+        _write_md(path, meta, _VALID_BODY)
+        result = engine._check_heuristics("openai", path)
+        assert isinstance(result, ProviderFailure)
+        assert "token_count" in result.reason
+
+    def test_negative_token_count_returns_failure(self, tmp_path):
+        engine = _engine()
+        meta = {**_VALID_META, "token_count": -1}
+        path = tmp_path / "openai.md"
+        _write_md(path, meta, _VALID_BODY)
+        result = engine._check_heuristics("openai", path)
+        assert isinstance(result, ProviderFailure)
+        assert "token_count" in result.reason
+
+    def test_short_content_returns_failure(self, tmp_path):
+        engine = _engine()
+        path = tmp_path / "openai.md"
+        _write_md(path, _VALID_META, "too short")
+        result = engine._check_heuristics("openai", path)
+        assert isinstance(result, ProviderFailure)
+        assert "too short" in result.reason
+
+    def test_short_content_message_includes_char_count(self, tmp_path):
+        engine = _engine()
+        body = "x" * 10
+        path = tmp_path / "openai.md"
+        _write_md(path, _VALID_META, body)
+        result = engine._check_heuristics("openai", path)
+        assert "10 chars" in result.reason
+
+    @pytest.mark.parametrize("pattern", [
+        "I cannot help with that.",
+        "I'm unable to assist.",
+        "I am unable to do this.",
+        "Error: something went wrong",
+        "I don't have access to current data.",
+        "As an AI language model,",
+    ])
+    def test_refusal_patterns_return_failure(self, tmp_path, pattern):
+        engine = _engine()
+        body = pattern + " " + ("x" * 600)
+        path = tmp_path / "openai.md"
+        _write_md(path, _VALID_META, body)
+        result = engine._check_heuristics("openai", path)
+        assert isinstance(result, ProviderFailure)
+        assert "refusal" in result.reason
